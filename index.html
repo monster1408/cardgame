@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>UNO 4人対戦</title>
+<style>
+body { 
+  font-family: sans-serif; 
+  text-align: center; 
+  background: #f0f0f0; 
+}
+
+/* テーブル中央 */
+#table{
+  position:relative;
+  width:100%;
+  height:100vh;
+}
+
+/* 共通エリア */
+.player-area{
+  position:absolute;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+}
+
+.cards{
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  margin-top:5px;
+}
+
+.card{
+  width:60px;
+  height:90px;
+  margin:5px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+  font-weight:bold;
+  cursor:pointer;
+  color:white;
+}
+
+.red{background:#e74c3c;}
+.green{background:#27ae60;}
+.blue{background:#2980b9;}
+.yellow{background:#f1c40f;color:black;}
+.black{background:black;}
+
+.ai-card{
+  width:40px;
+  height:60px;
+  background:gray;
+  border-radius:5px;
+  margin:2px;
+}
+
+/* 配置 */
+#ai2{ top:20px; left:50%; transform:translateX(-50%); }
+#ai1{ left:20px; top:50%; transform:translateY(-50%); }
+#ai3{ right:20px; top:50%; transform:translateY(-50%); }
+#player{ bottom:20px; left:50%; transform:translateX(-50%); }
+
+/* 捨て札中央 */
+#center{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+}
+
+.active{
+  border:3px solid gold;
+  padding:10px;
+  border-radius:10px;
+}
+</style>
+</head>
+<body>
+
+<div id="table">
+
+  <div id="ai2" class="player-area">
+    <div>AI2</div>
+    <div class="cards" id="ai2-cards"></div>
+  </div>
+
+  <div id="ai1" class="player-area">
+    <div>AI1</div>
+    <div class="cards" id="ai1-cards"></div>
+  </div>
+
+  <div id="ai3" class="player-area">
+    <div>AI3</div>
+    <div class="cards" id="ai3-cards"></div>
+  </div>
+
+  <div id="player" class="player-area">
+    <div>あなた</div>
+    <div class="cards" id="player-cards"></div>
+    <button onclick="drawCard()">カードを引く</button>
+  </div>
+
+  <div id="center">
+    <div id="discard"></div>
+    <div id="turn-info"></div>
+  </div>
+
+</div>
+
+<script>
+const colors=["red","green","blue","yellow"];
+const numbers=[0,1,2,3,4,5,6,7,8,9];
+const special=["+2","skip","reverse"];
+const wilds=["wild","wild+4"];
+
+let deck=[], discard=[];
+let direction=1;
+let currentPlayer=0;
+
+let players=[
+ {name:"あなた",hand:[],isAI:false},
+ {name:"AI1",hand:[],isAI:true},
+ {name:"AI2",hand:[],isAI:true},
+ {name:"AI3",hand:[],isAI:true}
+];
+
+// デッキ生成
+for(let c of colors){
+ for(let n of numbers){
+  deck.push({color:c,type:"number",value:n});
+  if(n!==0) deck.push({color:c,type:"number",value:n});
+ }
+ for(let s of special){
+  deck.push({color:c,type:"special",value:s});
+  deck.push({color:c,type:"special",value:s});
+ }
+}
+for(let w of wilds){
+ for(let i=0;i<4;i++){
+  deck.push({color:"black",type:"wild",value:w});
+ }
+}
+deck.sort(()=>Math.random()-0.5);
+
+// 配布
+for(let i=0;i<7;i++){
+ players.forEach(p=>p.hand.push(deck.pop()));
+}
+
+/* ===== 最初のカードは必ず数字 ===== */
+let firstIndex = deck.findIndex(card => card.type === "number");
+discard.push(deck.splice(firstIndex,1)[0]);
+/* ================================= */
+
+function nextPlayer(skip=1){
+ currentPlayer=(currentPlayer+direction*skip+players.length)%players.length;
+}
+
+function canPlay(card,top){
+ return card.color===top.color ||
+ (card.type===top.type && card.value===top.value) ||
+ card.type==="wild";
+}
+
+function render(){
+ document.getElementById("player-cards").innerHTML="";
+ document.getElementById("ai1-cards").innerHTML="";
+ document.getElementById("ai2-cards").innerHTML="";
+ document.getElementById("ai3-cards").innerHTML="";
+ document.getElementById("discard").innerHTML="";
+
+ document.querySelectorAll(".player-area").forEach(a=>a.classList.remove("active"));
+ 
+ const top=discard[discard.length-1];
+ const d=document.createElement("div");
+ d.className=`card ${top.color}`;
+ d.innerText=top.value;
+ document.getElementById("discard").appendChild(d);
+
+ document.getElementById("turn-info").innerText=
+  "現在のターン："+players[currentPlayer].name;
+
+ document.getElementById(
+   currentPlayer===0?"player":
+   currentPlayer===1?"ai1":
+   currentPlayer===2?"ai2":"ai3"
+ ).classList.add("active");
+
+ // プレイヤー
+ players[0].hand.forEach((card,i)=>{
+  const c=document.createElement("div");
+  c.className=`card ${card.color}`;
+  c.innerText=card.value;
+  c.onclick=()=>{ if(currentPlayer===0) playCard(0,i); };
+  document.getElementById("player-cards").appendChild(c);
+ });
+
+ // AI
+ for(let i=1;i<4;i++){
+  players[i].hand.forEach(()=>{
+   const back=document.createElement("div");
+   back.className="ai-card";
+   document.getElementById("ai"+i+"-cards").appendChild(back);
+  });
+ }
+}
+
+function playCard(pIndex,cIndex){
+ const player=players[pIndex];
+ const card=player.hand[cIndex];
+ const top=discard[discard.length-1];
+
+ if(!canPlay(card,top)) return;
+
+ if(card.type==="wild"){
+  card.color=player.isAI?
+   colors[Math.random()*4|0]:
+   prompt("色 red/green/blue/yellow");
+ }
+
+ discard.push(player.hand.splice(cIndex,1)[0]);
+
+ if(card.value==="skip") nextPlayer(2);
+ else if(card.value==="reverse"){direction*=-1; nextPlayer();}
+ else if(card.value==="+2"){nextPlayer(); draw(players[currentPlayer],2); nextPlayer();}
+ else if(card.value==="wild+4"){nextPlayer(); draw(players[currentPlayer],4); nextPlayer();}
+ else nextPlayer();
+
+ render();
+ checkWin();
+
+ if(players[currentPlayer].isAI)
+  setTimeout(aiTurn,700);
+}
+
+function aiTurn(){
+ let ai=players[currentPlayer];
+ let top=discard[discard.length-1];
+ for(let i=0;i<ai.hand.length;i++){
+  if(canPlay(ai.hand[i],top)){
+   playCard(currentPlayer,i);
+   return;
+  }
+ }
+ if(deck.length>0) ai.hand.push(deck.pop());
+ nextPlayer();
+ render();
+ if(players[currentPlayer].isAI)
+  setTimeout(aiTurn,700);
+}
+
+function draw(player,count){
+ for(let i=0;i<count;i++)
+  if(deck.length>0) player.hand.push(deck.pop());
+}
+
+function drawCard(){
+ if(currentPlayer!==0) return;
+ if(deck.length>0){
+  players[0].hand.push(deck.pop());
+  nextPlayer();
+  render();
+  if(players[currentPlayer].isAI)
+   setTimeout(aiTurn,700);
+ }
+}
+
+function checkWin(){
+ players.forEach(p=>{
+  if(p.hand.length===0){
+   alert(p.name+" の勝ち！");
+   location.reload();
+  }
+ });
+}
+
+render();
+</script>
+
+</body>
+</html>
